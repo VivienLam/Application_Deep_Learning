@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.25.0"
+__generated_with = "0.25.1"
 app = marimo.App(
     width="medium",
     app_title="TD 1 - Vision avancée et transfer learning",
@@ -303,7 +303,7 @@ def _(mo):
 
     ### 1.5 Deep learning ou machine learning classique ?
 
-    Avant le deep learning, on décrivait une image avec des **descripteurs construits à la main**
+    Avant le machine learning, on décrivait une image avec des **descripteurs construits à la main**
     (histogrammes de gradients orientés HOG, histogrammes de couleur, textures), puis on entraînait un classifieur
     classique (SVM, forêt aléatoire). C'est rapide, interprétable, et parfois suffisant. Le deep learning apprend
     lui-même ses descripteurs : il gagne quand les classes se distinguent par des détails que personne ne saurait
@@ -377,9 +377,9 @@ def _(mo):
     mo.md(r"""
     **Votre réponse :**
 
-    1. ...
-    2. ...
-    3. ...
+    1. Pour les deux premières images, les 3 modèles sont d'accord majoritairement sur egyptian cat puis espresso. Par contre, ils ont tous tort sur l'astronaute, et propose des objets farfelus (stethoscope, punching bag, haltère). Pour la fusée, ils se trompent aussi, les résultats sont plus proches de l'objet voulu, au moins dans le forme : un missile, obelisque, projectile. Deit tiny nous donne plateforme pétrolière, mais avec une confiance très basse, donc ces erreurs sont déjà plus raisonnables que pour l'astronaute
+    2. La confiance dans les résultats est beaucoup plus dispersée que pour les autres images, le plus haut % de confiance dans les 3 modèles pour le top1 est à 14%. Pour les autres objets, aucun top1 n'a une confiance plus basse que 18%. Le score de confiance est donc très important, parce qu'un top1 à 14% n'est pas du tout aussi fiable qu'un top1 à 95%
+    3. Sur mes résultats, le modèle le plus rapide est clairement le deit_tiny, on le voit notamment pour l'astronaute, donc je prendrais celui-là. Mais dans la partie 1.3, il est écrit que le plus adapté pour des machines limitées serait l'efficientnet_b0, donc ça serait sûrement le plus adapté.
     """)
     return
 
@@ -454,12 +454,27 @@ def _(mo):
 
 
 @app.cell
-def _(nn):
+def _(nn, tp):
     def retirer_tete(modele):
         """Remplace la couche de classification par nn.Identity() et renvoie le modèle."""
         # TODO 1 : trouvez la tête de classification et remplacez-la par nn.Identity().
         # La même fonction doit marcher pour les trois modèles.
-        raise NotImplementedError("À compléter")
+
+        print([n for n, _ in tp.charger_modele("deit_tiny").named_children()])
+        #on voit que la tête s'appelle head
+        print([n for n, _ in tp.charger_modele("efficientnet_b0").named_children()])
+        #on voit que la tête s'appelle classifier
+        # Pour ResNet-18 on sait que la tête s'appelle fc
+
+        #donc on a plus qu'à distinguer les cas en fonction du nom de la tête
+        if (hasattr(modele, "fc")):
+            modele.fc=nn.Identity()
+        elif (hasattr(modele, "head")):
+            modele.head=nn.Identity()
+        elif (hasattr(modele, "classifier")):
+            modele.classifier=nn.Identity()
+        return modele
+
     return (retirer_tete,)
 
 
@@ -576,8 +591,8 @@ def _(mo):
     mo.md(r"""
     **Votre réponse :**
 
-    1. ...
-    2. ...
+    1. L'efficientnet_b0 + régression logisitique donne une accuracy de 0.946 sur la validation, ce qui en fait la meilleur architecture des 3, c'est celle qui a le plus de paramètres
+    2. Deit_tiny est le plus rapide des 3, mais a la moins bonne accuracy de validation. Efficientnet_b0 a la meilleur accuracy malgré un temps de calcul plus long que deit_tiny, donc c'est probablement le meilleur compromis.
     """)
     return
 
@@ -611,7 +626,21 @@ def _(np):
     def descripteurs_classiques(image):
         """image : PIL.Image -> vecteur numpy de longueur 1812 (HOG + histogrammes de couleur)."""
         # TODO 2
-        raise NotImplementedError("À compléter")
+        #1.
+        image = image.convert("RGB").resize((128, 128))
+        #2
+        v_hog = hog(np.asarray(image.convert("L")) / 255.0, orientations=9, pixels_per_cell=(16, 16), cells_per_block=(2, 2))
+        #3.
+        rgb = np.asarray(image)
+        histos = []
+        for c in range(3):
+            h, _ = np.histogram(rgb[:, :, c], bins=16, range=(0, 256))
+            histos.append(h / h.sum())
+
+
+        #4.
+        return np.concatenate([v_hog] + histos)
+
     return (descripteurs_classiques,)
 
 
@@ -665,7 +694,7 @@ def _(
 def _(mo, resultat_classique, resultats_fe, tp):
     tableau_comparatif = [resultat_classique] + list(resultats_fe)
     mo.vstack([mo.md(f"Hasard : {1 / 37:.1%} (37 classes)."), tp.tableau(tableau_comparatif, mo)])
-    return (tableau_comparatif,)
+    return
 
 
 @app.cell(hide_code=True)
@@ -686,9 +715,9 @@ def _(mo):
     mo.md(r"""
     **Votre réponse :**
 
-    1. ...
-    2. ...
-    3. ...
+    1. L'accuracy de validation de la baseline est de 0.154 donc bien plus faibles que les 3 architectures de deep Learning. Certes on a un calcul beaucoup plus rapide, mais l'écart d'accuracy est trop grand pour préférer la baseline.
+    2. Le Hog + histogramme de couleurs permet d'avoir les contours et la distribution des couleurs sans information spatiale, donc pour deux espèces proches qui ont une forme et des couleurs similaires, cette méthode ne fonctionnera pas
+    3. Pour identifier des fruits de base, comme des bananes, des pommes, des oranges, le modèle pourrait être performant, car ils ont tous plus ou moins des formes et couleurs différentes
     """)
     return
 
@@ -722,7 +751,17 @@ def _(mo):
 def geler_backbone(modele, n_etages_degeles):
     """Gèle tout sauf les n derniers étages de modele.features et modele.classifier. Renvoie le modèle."""
     # TODO 3
-    raise NotImplementedError("À compléter")
+    for p in modele.parameters():
+        p.requires_grad = False
+
+    for i in range(9 - n_etages_degeles, 9):
+        for p in modele.features[i].parameters():
+            p.requires_grad = True
+            
+    for p in modele.classifier.parameters():
+        p.requires_grad = True
+
+    return modele
 
 
 @app.cell(hide_code=True)
@@ -753,7 +792,13 @@ def _(torch):
     def creer_optimiseur(modele, lr_tete, lr_backbone):
         """Renvoie un AdamW avec un learning rate pour la tête et un autre pour le backbone dégelé."""
         # TODO 4
-        raise NotImplementedError("À compléter")
+        opt=torch.optim.AdamW([
+            {"params": modele.classifier.parameters(), "lr": lr_tete},
+            {"params": [p for p in modele.features.parameters() if p.requires_grad],"lr": lr_backbone},
+        ], weight_decay=1e-4)
+
+        return opt
+
     return (creer_optimiseur,)
 
 
@@ -783,7 +828,19 @@ def _(mo):
 def entrainer_une_epoque(modele, chargeur, optimiseur, critere, appareil):
     """Entraîne le modèle sur un passage complet du chargeur. Renvoie la perte moyenne (float)."""
     # TODO 5
-    raise NotImplementedError("À compléter")
+    modele.train()
+    perte_moy=0.0
+    n=0
+    for x,y in chargeur :
+        x = x.to(appareil)
+        y = y.to(appareil)
+        optimiseur.zero_grad()
+        perte=critere(modele(x),y)
+        perte.backward()
+        optimiseur.step()
+        perte_moy += perte.item() * len(y)
+        n += len(y)
+    return perte_moy/n
 
 
 @app.cell(hide_code=True)
@@ -923,12 +980,14 @@ def _(mo):
 
     | Étages dégelés | Époques | LR tête | LR backbone | Accuracy de validation | Durée |
     |---|---|---|---|---|---|
-    | 0 | | | | | |
-    | | | | | | |
+    | 0 | 3 |  3e-3 | 3e-4 | 74,3% | 1m 29s|
+    | 2 | 3 | 3e-3 | 3e-4 | 78,1% | 1m 35s|
 
     Conclusion (à résolution égale, dégeler des étages vaut-il son coût par rapport à la tête seule ? Les écarts
     dépassent-ils l'incertitude de mesure ? Comment le résultat se situe-t-il par rapport au meilleur score de
-    l'étape 4 ? Quelle configuration retenez-vous ?) : ...
+    l'étape 4 ? Quelle configuration retenez-vous ?) :
+
+    En conclusion, dégeler les étages a un réel intérêt, on a une meilleure accuracy avec une durée similaire par itération. Les écarts sont dans l'incertitude de mesure d'entre 3 et 5 points (ici 4), et l'accuracy de validation reste inférieure dans les deux cas à celles de l'étape 4, donc je retiens encore la configuration de l'étape 4.
     """)
     return
 
@@ -974,7 +1033,17 @@ def _(bouton_test, classes, img_te, mo, modele_ft, np, tp, y_te):
 
 
 @app.cell(hide_code=True)
-def _(descripteurs_classiques, historique_ft, img_te, mo, np, pred_ft, svm_classique, tp, y_te):
+def _(
+    descripteurs_classiques,
+    historique_ft,
+    img_te,
+    mo,
+    np,
+    pred_ft,
+    svm_classique,
+    tp,
+    y_te,
+):
     _ds = tp.DatasetImages(img_te, y_te, transform=lambda x: x)
     _f_te = np.stack([descripteurs_classiques(_ds.image_brute(i)) for i in range(len(_ds))])
     _acc_classique = float(np.mean(svm_classique.predict(_f_te) == np.asarray(y_te)))
@@ -1005,7 +1074,14 @@ def _(mo):
 def paires_les_plus_confondues(matrice, noms, k=5):
     """matrice[i, j] = nombre d'images de classe i prédites j. Renvoie [(nom_i, nom_j, nombre), ...]."""
     # TODO 6
-    raise NotImplementedError("À compléter")
+    paires =[]
+    for i in range(len(noms)):
+        for j in range(len(noms)):
+            nombre = int(matrice[i, j])
+            if i != j and nombre > 0:
+                paires.append((noms[i], noms[j], nombre))
+    paires = sorted(paires, key=lambda t: t[2], reverse=True)
+    return paires[:k]
 
 
 @app.cell(hide_code=True)
@@ -1040,7 +1116,7 @@ def _(mo):
     résolution, modèle) proposeriez-vous pour les réduire ? Elles seraient à évaluer sur la validation, puis sur
     un nouveau jeu de test.
 
-    ...
+    Oui, on peut distinguer un british sorthair et un russian blue grâce à la couleur de leurs yeux, même si la confusion est possible. Pour limiter ces confusions il faudrait augmenter le nombre de données, avoir une meilleure résolution ou un modèle plus gros ou avec plus d'epochs.
     """)
     return
 
@@ -1086,7 +1162,37 @@ def _(torch):
         """image : tenseur (1, 3, H, W). Renvoie une carte numpy (h, w) dans [0, 1] pour `classe`
         (par défaut, la classe prédite)."""
         # TODO 7
-        raise NotImplementedError("À compléter")
+
+        stock={}
+        def g(gradient):
+            stock["gradient"]=gradient
+        def f(module, entree, sortie):
+            stock["activations"]=sortie
+            sortie.register_hook(g)
+        crochet= couche.register_forward_hook(f)
+
+        #1
+        scores=modele(image)
+        if classe is None:
+            classe=int(scores.argmax())
+
+        #2.
+        modele.zero_grad()
+        scores[0,classe].backward()
+        crochet.remove()
+        A=stock["activations"][0]
+        G=stock["gradient"][0]
+
+        #3.
+        poids=G.mean(dim=(1,2))
+
+        #4.
+        carte=(poids[:, None, None]*A).sum(dim=0)
+        carte=torch.relu(carte)
+        carte = (carte - carte.min()) / (carte.max() - carte.min() + 1e-8)
+
+        return carte.detach().numpy()
+
     return (grad_cam,)
 
 
@@ -1140,7 +1246,7 @@ def _(mo):
     **Votre réponse :** le modèle regarde-t-il l'animal ou autre chose (fond, coussin, main) ?
     Les erreurs s'expliquent-elles par la zone regardée ?
 
-    ...
+    Oui, sur les erreurs, les zones les plus regardées (celles avec des couleurs chaudes) couvrent le reste de l'image, pas l'animal visé, donc ça explique les erreurs car le modèle analyse surtout des zones qui ne donnent aucune information sur l'animal.
     """)
     return
 
@@ -1205,7 +1311,7 @@ def _(mo):
     qui somment toujours à 100 % sur les 37 races, permettent-elles de le détecter ? En service, qu'est-ce qui
     différera des images de test (photos d'utilisateurs, appareils, cadrage) ?
 
-    ...
+    Dans mon cas, il renvoie Wheaten Terrier avec une probabilité de 15%. La confiance dans cette réponse est plus basse que lorsque j'ai envoyé une vraie image de chien, parce que les probabilités sont beaucoup plus réparties entre les 37 races. Plus ces probabilités sont réparties, plus il y a de chances que l'image ne corresponde pas à une image attendue
     """)
     return
 
@@ -1226,13 +1332,13 @@ def _(mo):
     | Rubrique | Votre réponse |
     |---|---|
     | Problème métier | Reconnaître la race d'un animal à partir d'une photo |
-    | Baseline classique et son score (test) | ... |
-    | Modèle retenu et pourquoi | ... |
-    | Métrique principale et score obtenu (test, avec son intervalle à 95 %) | ... |
-    | Coût (temps d'entraînement, temps d'inférence, matériel) | ... |
-    | Principaux cas d'échec | ... |
-    | Le deep learning est-il justifié ici ? | ... |
-    | Déployable en l'état ? Sinon, que manque-t-il ? | ... |
+    | Baseline classique et son score (test) | 0.154 d'accuracy donc pas adapté |
+    | Modèle retenu et pourquoi | EfficientNet-B0 car performant et rapide |
+    | Métrique principale et score obtenu (test, avec son intervalle à 95 %) | 0.773 d'accuracy avec 2 étages dégelés |
+    | Coût (temps d'entraînement, temps d'inférence, matériel) | 1m 35s de temps d'entraînement sur un pc faible|
+    | Principaux cas d'échec | races similaires ou les zones les plus regardées ne sont pas celles qui donnent le plus d'infos |
+    | Le deep learning est-il justifié ici ? | Oui car les résultats avec la baseline classique sont clairement pas suffisants |
+    | Déployable en l'état ? Sinon, que manque-t-il ? | Non, il faudrait plus d'images, et mettre plus d'epochs |
     """)
     return
 
