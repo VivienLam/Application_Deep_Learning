@@ -242,7 +242,17 @@ def _(mo):
 def iou(boite_a, boite_b):
     """IoU entre deux boîtes [x1, y1, x2, y2]. Renvoie un float dans [0, 1]."""
     # TODO 1
-    raise NotImplementedError("À compléter")
+    x1=max(boite_a[0], boite_b[0])
+    y1=max(boite_a[1], boite_b[1])
+    x2=min(boite_a[2], boite_b[2])
+    y2=min(boite_a[3], boite_b[3])
+    inter=max(0,x2-x1)*max(0,y2-y1)
+    aire_a=(boite_a[2]-boite_a[0])*(boite_a[3]-boite_a[1])
+    aire_b=(boite_b[2]-boite_b[0])*(boite_b[3]-boite_b[1])
+    union=aire_a+aire_b-inter
+    if union <=0:
+        return 0.0
+    return float(inter/union)
 
 
 @app.cell(hide_code=True)
@@ -278,7 +288,14 @@ def _(np):
     def nms(boites, scores, seuil_iou):
         """Non-Maximum Suppression. Renvoie la liste des indices conservés, par score décroissant."""
         # TODO 2
-        raise NotImplementedError("À compléter")
+        restants=list(np.argsort(-np.asarray(scores)))
+        gardes=[]
+        while len(restants)>0:
+            meilleur=restants.pop(0)
+            gardes.append(int(meilleur))
+            restants = [i for i in restants if iou(boites[meilleur], boites[i]) <= seuil_iou]
+        return gardes
+
     return (nms,)
 
 
@@ -392,7 +409,7 @@ def _(mo):
 @app.cell
 def _(mo):
     mo.md(r"""
-    **Votre réponse :** ...
+    **Votre réponse :** les classes sont plutôt équilibrées, mais les lunettes sont mal détectées, on a une sous représentation de goggles et no_goggle, parce qu'on ne peut pas toujours voir si un ouvrier a des lunettes à cause du casque ou parce qu'il serait de dos. Donc il est plus difficile de vérifier que chaque ouvrier a ses lunettes de sécurité.
     """)
     return
 
@@ -504,7 +521,15 @@ def _(cv2, np):
     def boites_depuis_masque(masque, aire_min):
         """Une boîte [x1, y1, x2, y2] par composante connexe d'au moins aire_min pixels."""
         # TODO 3
-        raise NotImplementedError("À compléter")
+    
+        n, etiquettes, stats, centres = cv2.connectedComponentsWithStats(masque.astype(np.uint8))
+        boites=[]
+        for i in range(1,n):
+            if stats[i][4]>=aire_min:
+                boites.append([stats[i][0], stats[i][1], stats[i][0]+stats[i][2], stats[i][1]+stats[i][3]])
+
+        return boites
+
     return (boites_depuis_masque,)
 
 
@@ -540,7 +565,25 @@ def _(mo):
 def evaluer_detections(predictions, verites, seuil_iou=0.5):
     """predictions : liste de (boite, score) ; verites : liste de boîtes. Renvoie tp, fp, fn, precision, rappel."""
     # TODO 4
-    raise NotImplementedError("À compléter")
+    predictions = sorted(predictions, key=lambda p: p[1], reverse=True)
+    associe=[False]*len(verites)
+    tp, fp=0, 0
+    for boite, score in predictions :
+        meilleur_iou, meilleur_j=0.0,-1
+        for j, verite in enumerate(verites):
+            if not associe[j]:
+                v=iou(boite, verite)
+                if v>meilleur_iou:
+                    meilleur_iou, meilleur_j=v,j
+        if meilleur_j>=0 and meilleur_iou>=seuil_iou:
+            tp+=1
+            associe[meilleur_j]=True
+        else:
+            fp+=1
+    fn = len(verites)-tp
+    precision=tp/(tp+fp) if tp + fp > 0 else 0.0
+    rappel = tp/(tp+fn) if tp + fn > 0 else 0.0
+    return {"tp": tp, "fp": fp, "fn": fn, "precision": precision, "rappel": rappel}
 
 
 @app.cell(hide_code=True)
@@ -683,8 +726,8 @@ def _(mo):
     mo.md(r"""
     **Votre réponse :**
 
-    1. ...
-    2. ...
+    1. La baseline ne regarde que les casques jaunes et oranges; quand ils sont d'une autre couleur comme rouge, blanc ou bleu il ne détecte rien. Et il a tendance à confondre les gilets jaune/oranges avec des casques, en raison de la couleur et de la place des gilets sur l'image
+    2. Non, parce qu'il faudrait repérer chaque humain de l'image et déterminer s'il a un casque ou pas, ici le modèle détecte juste les casques de l'image; même s'il est posé sur le sol, il serait compté.
     """)
     return
 
@@ -807,9 +850,9 @@ def _(mo):
     mo.md(r"""
     **Votre réponse :**
 
-    1. ...
-    2. ...
-    3. ...
+    1. les classes les mieux détectées sont goggles, person et vest, et les moins détectées no_goggle, no_helmet et no_gloves. Les absences sont largement moins représentées dans les exemples donc beaucoup moins bien détectées, alors que person et vest sont très bien détectés et ont beaucoup d'exemples.
+    2. Parce que le mAP@0,5:0,95 prend en compte les exemples détectés uniquement s'ils sont bien localisés sur l'image. Les classes avec le plus grand écart sont goggles et forklit, car ils faisaent partie des classes qui n'avaient pas beaucoup d'exemples. Pour goggles, ça s'explique aussi parce que c'est un objet petit, et qui prend généralement peu de pixels sur l'image (on le voit dans le tableau de l'étape 3)
+    3. J'ai pris 77s pour le fine tuning court. On avait 2 epochs contre 20, on avait une résolution de 320 contre 416 donc coef de 1.3, on avait pris 30% des 700 images, donc 210 images donc : 77 * 10 * (1.3)² * 3,3333 = 4300s ce qui donne un peu plus d'une heure. Ca reste faisable sur nos machines.
     """)
     return
 
@@ -850,7 +893,23 @@ def _(mo):
 def courbe_seuils(predictions_par_image, verites_par_image, seuils):
     """Précision, rappel et F1 cumulés sur toutes les images, pour chaque seuil de confiance."""
     # TODO 5
-    raise NotImplementedError("À compléter")
+    resultat = {"seuil": [], "precision": [], "rappel": [], "f1": []}
+    for s in seuils:
+        tp, fp, fn = 0, 0, 0
+        for predictions, verites in zip(predictions_par_image, verites_par_image):
+            gardees = [(b, sc) for b, sc in predictions if sc >= s]
+            r = evaluer_detections(gardees, verites)
+            tp += r["tp"]
+            fp += r["fp"]
+            fn += r["fn"]
+        p = tp / (tp + fp) if tp + fp > 0 else 0.0
+        r = tp / (tp + fn) if tp + fn > 0 else 0.0
+        f1 = 2 * p * r / (p + r) if p + r > 0 else 0.0
+        resultat["seuil"].append(s)
+        resultat["precision"].append(p)
+        resultat["rappel"].append(r)
+        resultat["f1"].append(f1)
+    return resultat
 
 
 @app.cell(hide_code=True)
@@ -1028,9 +1087,9 @@ def _(mo):
     mo.md(r"""
     **Votre réponse :**
 
-    1. ...
-    2. ...
-    3. ...
+    1. Je prendrai 0,35, parce que c'est un des seuils avec le meilleur rappel possible (0,41) et avec une précision de 91%. Vu le coût métier il faut surtout prévilégier le rappel, mais comme on peut pas avoir mieux que 42% de rappel, c'est le meilleur compromis
+    2. Pas exactement, mais les valeurs sont proches et sont dans l'intervalle de confiance
+    3. Les oublis et fausses alertes viennent surtout d'estimations sur des zones avec peu de pixels.
     """)
     return
 
@@ -1109,7 +1168,7 @@ def _(mo):
 @app.cell
 def _(mo):
     mo.md(r"""
-    **Votre réponse :** ...
+    **Votre réponse :** Yolo + SAM permet de compter le nombre de personnes, mais DeepLab est plus rapide (mais moins précis). Si je veux de la vitesse je prend Deeplab, si je veux de la précision ou compter les personnes je prends YOLO + SAM
     """)
     return
 
@@ -1169,14 +1228,16 @@ def _(mo):
     | Rubrique | Votre réponse |
     |---|---|
     | Problème métier | Détecter les personnes sans casque sur un chantier |
-    | Baseline classique et son score (test, classe casque : elle ne détecte pas l'absence de casque) | ... |
-    | Modèle retenu et pourquoi | ... |
-    | Métrique principale et score obtenu (test, classe `no_helmet`, au seuil retenu) | ... |
-    | Seuil retenu et justification métier | ... |
-    | Coût (entraînement, inférence, matériel) ; pour l'inférence, le modèle fourni a la même architecture que le YOLOv8n de l'étape 4 | ... |
-    | Principaux cas d'échec | ... |
-    | Le deep learning est-il justifié ici ? | ... |
-    | Déployable en l'état ? Sinon, que manque-t-il ? | ... |
+    | Baseline classique et son score (test, classe casque : elle ne détecte pas l'absence de casque) | Seuillage de couleur HSV. Scores :  précision = 34.4%, rappel = 6.6%, F1 = 0.11 |
+    | Modèle retenu et pourquoi | YOLOv8n fine-tuné 20 époques en 416 px car utilisable sur CPU et le plus performant parmi ceux testés |
+    | Métrique principale et score obtenu (test, classe `no_helmet`, au seuil retenu) |no_helmet, au seuil 0.35, sur la validation : précision 91%, rappel 41%, F1 0.56.
+     |
+    | Seuil retenu et justification métier | 0.35 car compromis entre rappel quasi max et précision haute |
+
+    | Coût (entraînement, inférence, matériel) ; pour l'inférence, le modèle fourni a la même architecture que le YOLOv8n de l'étape 4 | 1h10 sur CPU |
+    | Principaux cas d'échec | objets petits |
+    | Le deep learning est-il justifié ici ? | Oui, la baseline a des résultats trop peu satisfaisants en comapraison (précision, rappel) |
+    | Déployable en l'état ? Sinon, que manque-t-il ? | Non, le score de rappel est encore trop bas pour le coût métier qui est risqué |
     """)
     return
 
