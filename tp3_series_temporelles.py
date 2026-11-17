@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.25.0"
+__generated_with = "0.25.1"
 app = marimo.App(
     width="medium",
     app_title="TD 3 - Séries temporelles",
@@ -237,8 +237,8 @@ def _(mo):
     mo.md(r"""
     **Votre réponse :**
 
-    1. ...
-    2. ...
+    1. La température est plus basse la nuit et plus haute en journée. Sur une année, la température d'huile est plus haute l'été et plus basse l'hiver, même si sur le long terme la température semble se stabiliser
+    2. Non, la série n'est pas stationnaire donc la performance mesurée à la fin peut être moins bonne que sur la validation.
     """)
     return
 
@@ -263,7 +263,18 @@ def _(mo):
 def decouper_et_normaliser(valeurs, n_train, n_val, n_test):
     """Découpage chronologique puis normalisation avec les statistiques de l'entraînement."""
     # TODO 1
-    raise NotImplementedError("À compléter")
+    train = valeurs[:n_train]
+    val = valeurs[n_train:n_train + n_val]
+    test = valeurs[n_train + n_val:n_train + n_val + n_test]
+
+    moyenne = train.mean(axis=0)
+    ecart_type = train.std(axis=0)
+
+    train=(train-moyenne)/ecart_type
+    val=(val-moyenne)/ecart_type
+    test=(test-moyenne)/ecart_type
+
+    return train, val, test, moyenne, ecart_type
 
 
 @app.cell(hide_code=True)
@@ -295,7 +306,16 @@ def _(np):
     def creer_fenetres(serie, taille_entree, horizon):
         """Série 1D -> X (N, taille_entree), Y (N, horizon)."""
         # TODO 2
-        raise NotImplementedError("À compléter")
+        n= len(serie)-taille_entree-horizon+1
+        X=[]
+        Y=[]
+        for i in range (n) :
+            X.append(serie[i:i+taille_entree])
+            Y.append(serie[i+taille_entree:horizon+i+taille_entree])
+            
+
+        return np.array(X), np.array(Y)
+
     return (creer_fenetres,)
 
 
@@ -353,16 +373,20 @@ def _(mo):
 
 
 @app.cell
-def _(np):
+def _():
     def prevision_naive(X, horizon):
         """Répète la dernière valeur observée."""
         # TODO 3a
-        raise NotImplementedError("À compléter")
+        return X[:, -1:].repeat(horizon, axis=1)
+
 
     def prevision_saisonniere(X, horizon, periode=24):
         """Recopie ce qui s'est passé une période plus tôt (horizon <= periode)."""
         # TODO 3b
-        raise NotImplementedError("À compléter")
+        debut = X.shape[1] - periode
+        return X[:, debut:debut + horizon]
+
+
     return prevision_naive, prevision_saisonniere
 
 
@@ -435,7 +459,7 @@ def _(mo):
 @app.cell
 def _(mo):
     mo.md(r"""
-    **Votre réponse :** ...
+    **Votre réponse :** Non elle fait moins bien que la naïve (1,541 de MAE contre 1.269). Ce n'est pas vraiment ce à quoi je m'attendais après l'étape 2 parce qu'on avait vu qu'il y avait un cycle jour/nuit net. Mais en réalité ce cycle a moins d'influence que les variations d'un jour à l'autre.
     """)
     return
 
@@ -488,7 +512,7 @@ def _(mo):
 
 
 @app.cell
-def _(nn, torch):
+def _(nn):
     class ConvCausale(nn.Module):
         def __init__(self, canaux_entree, canaux_sortie, noyau, dilatation):
             super().__init__()
@@ -498,7 +522,9 @@ def _(nn, torch):
         def forward(self, x):  # x : (lot, canaux, temps)
             """Convolution qui conserve la longueur et ne regarde jamais le futur."""
             # TODO 4
-            raise NotImplementedError("À compléter")
+            x = nn.functional.pad(x, (self.marge, 0))
+            return self.conv(x)
+
     return (ConvCausale,)
 
 
@@ -559,7 +585,7 @@ def _(mo):
 def decouper_en_patches(x, taille, pas):
     """(lot, longueur) -> (lot, n_patches, taille)."""
     # TODO 5
-    raise NotImplementedError("À compléter")
+    return x.unfold(1, taille, pas)
 
 
 @app.cell(hide_code=True)
@@ -620,7 +646,9 @@ def _(nn):
         def forward(self, x):  # x : (lot, longueur)
             """Le modèle interne prédit des écarts par rapport à la dernière valeur observée."""
             # TODO 6
-            raise NotImplementedError("À compléter")
+            dernier = x[:, -1:] 
+            return self.modele(x-dernier)+dernier
+
     return (PrevisionNormalisee,)
 
 
@@ -769,9 +797,9 @@ def _(mo):
     mo.md(r"""
     **Votre réponse :**
 
-    1. ...
-    2. ...
-    3. ...
+    1. sans normalisation par fenêtre, les réseaux ont un bien plus gros MAE que la prévision naïve, mais avec normalisation ils battent légèrement la prévision naïve. Le prétraitement compte donc beaucoup plus que l'architecture, où les résultats sont relativement similaires.
+    2. Le meilleur modèle est la régression linéaire Ridge, son entraînement prend 0,03s et demande 2328 paramètres, ce qui est largement moins couteux comparé aux réseaux.
+    3. Avec normalisation, il est meilleur que le LSTM mais moins bon que le TCN. Il pourrait être encore meilleur s'il y avait beaucoup plus de données.
     """)
     return
 
@@ -903,7 +931,14 @@ def _(torch):
     def erreur_reconstruction(modele, X):
         """Une erreur quadratique moyenne par fenêtre : tableau numpy de forme (N,)."""
         # TODO 7
-        raise NotImplementedError("À compléter")
+        parametres = list(modele.parameters())
+        appareil = parametres[0].device if parametres else "cpu"
+        x = torch.as_tensor(X, dtype=torch.float32).to(appareil)
+        with torch.no_grad():
+            reconstruction = modele(x)
+        erreur = ((reconstruction - x) ** 2).mean(dim=(1, 2))
+        return erreur.cpu().numpy()
+
     return (erreur_reconstruction,)
 
 
@@ -930,17 +965,21 @@ def _(mo):
     return
 
 
-@app.cell
-def _(np):
-    def precision_rappel(scores, etiquettes, seuil):
-        """Renvoie (precision, rappel) pour les alertes scores > seuil."""
-        # TODO 8
-        raise NotImplementedError("À compléter")
-    return (precision_rappel,)
+@app.function
+def precision_rappel(scores, etiquettes, seuil):
+    """Renvoie (precision, rappel) pour les alertes scores > seuil."""
+    # TODO 8
+    alertes = scores > seuil
+    vrais_positifs = (alertes & (etiquettes == 1)).sum()
+    n_alertes = alertes.sum()
+    n_anomalies = (etiquettes == 1).sum()
+    precision = vrais_positifs / n_alertes if n_alertes > 0 else 0
+    rappel = vrais_positifs / n_anomalies if n_anomalies > 0 else 0
+    return precision, rappel
 
 
 @app.cell(hide_code=True)
-def _(mo, precision_rappel, tests, tp):
+def _(mo, tests, tp):
     ok_todo8, _affichage = tp.verifier(tests.tests_precision_rappel(precision_rappel), mo)
     _affichage
     return (ok_todo8,)
@@ -970,7 +1009,6 @@ def _(
     ok_todo7,
     ok_todo8,
     plt,
-    precision_rappel,
     tp,
     y_anomalie,
 ):
@@ -1027,7 +1065,6 @@ def _(
     np,
     ok_todo8,
     plt,
-    precision_rappel,
     scores_anomalie,
     scores_validation,
     seuil_centile,
@@ -1114,12 +1151,15 @@ def _(mo):
 
     1. Quel seuil retiendriez-vous si une panne de transformateur coûte 50 fois plus cher qu'un déplacement
        inutile ? Et si l'équipe ne peut traiter que deux alertes par semaine ?
+        Je prendrai un rapport de 50, par exemple 5 pour le coût d'une fausse alerte et 250 pour l'anomalie non détectée, avec un seuil où le coût est le plus bas (ici 52).
+
     2. Le seuil choisi sur la validation donne-t-il, sur le test, les fausses alertes et les oublis que vous
        attendiez ? Les scores se répartissent-ils de la même façon sur les deux périodes ? Si ce n'est pas le
        cas, que faudrait-il prévoir pour un système qui reste en service plusieurs mois ?
-    3. Quels types d'anomalies injectées sont les plus difficiles à détecter, et pourquoi ?
+       Sur la validation, au seuil choisi : 62 fausses alertes, 8 anomalies manquées et sur le test, avec ce même seuil : 57 fausses alertes, 15 anomalies manquées. Les scores ne se répartissent pas exactement de la meme façon, on a beaucoup plus d'anomalies manquées sur le test. Si le système reste en service plusieurs mois, il faudrait surveiller la distribution des scores et recalculer souvent le seuil.
 
-    ...
+    3. Quels types d'anomalies injectées sont les plus difficiles à détecter, et pourquoi ?
+    Quand la dérive est lente il est plus difficile de la détecter car elle ressemble à une variation normale.
     """)
     return
 
@@ -1138,14 +1178,14 @@ def _(mo):
     | Rubrique | Prévision de la température | Détection d'anomalies |
     |---|---|---|
     | Problème métier | Anticiper une surchauffe du transformateur | Alerter l'opérateur sur un comportement anormal |
-    | Baseline classique et son score | ... | ... |
-    | Modèle retenu et pourquoi | ... | ... |
-    | Métrique principale et score obtenu | ... | ... |
-    | Seuil ou réglage retenu, justification métier | ... | ... |
-    | Coût (entraînement, inférence, matériel) | ... | ... |
-    | Principaux cas d'échec | ... | ... |
-    | Le deep learning est-il justifié ici ? | ... | ... |
-    | Déployable en l'état ? Sinon, que manque-t-il ? | ... | ... |
+    | Baseline classique et son score |  Naïve : MAE 1,27 °C, Ridge : 1,15 °C | ACP : AP 0,45 ; Isolation Forest : AP 0,31 (hasard : 0,25) |
+    | Modèle retenu et pourquoi | Ridge : meilleure MAE du tableau, plus simple et quasi gratuite à entraîner | Autoencodeur : meilleure AP (0,56) et meilleur F1 (0,61) |
+    | Métrique principale et score obtenu | MAE test : 1,15 °C | au seuil retenu sur le test : précision 44 %, rappel 75 % |
+    | Seuil ou réglage retenu, justification métier | 96 h de passé pour prévoir 24 h | Centile 52 des scores de validation, coût minimal avec une panne 50 fois plus chère qu'un déplacement |
+    | Coût (entraînement, inférence, matériel) | Ridge : 0,03 s, 2 328 paramètres, CPU |  Moins de 30 s d'entraînement sur CPU |
+    | Principaux cas d'échec | sans normalisation par fenêtre | Dérive lente |
+    | Le deep learning est-il justifié ici ? | Non : les réseaux ne battent pas la Ridge | Oui : nettement meilleur que l'ACP et l'Isolation Forest pour un coût faible |
+    | Déployable en l'état ? Sinon, que manque-t-il ? | Presque, il faut surveiller la dérive du niveau et réentraîner régulièrement | Non, trop d'erreurs, et seuil à mettre à jour régulièrement |
     """)
     return
 
@@ -1168,7 +1208,7 @@ def _(mo):
     classique a-t-elle fait jeu égal ou mieux ? Proposez une règle pratique pour décider, au début d'un
     projet, s'il faut investir dans un réseau de neurones.
 
-    ...
+    Le deep learning est bien meilleur pour les images (TD1 et TD2), et l'autoencodeur fait mieux que la baseline classique de l'isolation forest ou ACP. Cependant, pour la prévision, ridge fait mieux que les 3 réseaux. La règle pratique : sur des données non structurées (images, son, texte), le deep learning vaut presque toujours le coup, surtout avec un modèle prétrainé. Sur des séries ou des tableaux de quelques variables, on commence par une baseline classique bien réglée, et on ne choisit le réseau que si l'écart justifie le coût de calcul
     """)
     return
 
