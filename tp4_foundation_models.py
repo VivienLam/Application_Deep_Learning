@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.25.0"
+__generated_with = "0.25.1"
 app = marimo.App(
     width="medium",
     app_title="TD 4 - Foundation models et IA générative",
@@ -232,7 +232,10 @@ def _(np):
     def similarite_cosinus(A, B):
         """A : (n, d), B : (m, d) -> tableau (n, m) des similarités cosinus."""
         # TODO 1
-        raise NotImplementedError("À compléter")
+        A_n = A/(np.linalg.norm(A, axis=1, keepdims=True))
+        B_m = B/(np.linalg.norm(B, axis=1, keepdims=True)) 
+        return A_n @ B_m.T
+
     return (similarite_cosinus,)
 
 
@@ -263,7 +266,12 @@ def _(np, similarite_cosinus):
     def classer_zero_shot(emb_images, emb_textes, temperature=100):
         """Probabilité de chaque classe pour chaque image : softmax(temperature x cosinus)."""
         # TODO 2
-        raise NotImplementedError("À compléter")
+        s=temperature*similarite_cosinus(emb_images, emb_textes)
+        s=s-s.max(axis=1, keepdims=True)
+        e=np.exp(s)
+        return e/e.sum(axis=1, keepdims=True)
+    
+
     return (classer_zero_shot,)
 
 
@@ -365,13 +373,13 @@ def _(mo):
 
     | Formulation | Accuracy sur les vignettes de réglage |
     |---|---|
-    | mots seuls, en anglais | |
-    | « a photo of a ... » | |
-    | descriptions précises | |
-    | en français | |
+    | mots seuls, en anglais | 86.9% |
+    | « a photo of a ... » | 88.9%|
+    | descriptions précises | 90.5%|
+    | en français | 90.1% |
 
-    Formulation retenue : ... Accuracy sur les vignettes mises de côté : ... Diffère-t-elle de l'accuracy de
-    réglage ? Pour quelles raisons pourrait-elle en différer ?
+    Formulation retenue : descriptions précises Accuracy sur les vignettes mises de côté : 90.8% Diffère-t-elle de l'accuracy de
+    réglage ? Pour quelles raisons pourrait-elle en différer ? Oui elle diffère légèrement, ce qui est normal car il n'y a pas les mêmes vignettes dans les deux parties
     """)
     return
 
@@ -458,9 +466,9 @@ def _(mo):
     mo.md(r"""
     **Votre réponse :**
 
-    1. ...
-    2. ...
-    3. ...
+    1. Oui à partir de 2 exemples de classes
+    2. Oui, plus on a d'exemples plus l'écart se réduit entre la sonde linéaire et l'approche classique. Mais l'approche classique reste moins performante dans tous les cas que les deux autres sur 20 exemples
+    3. une nouvelle classe à reconnaître tout de suite
     """)
     return
 
@@ -488,7 +496,9 @@ def _(np, similarite_cosinus):
     def rechercher(emb_requete, emb_corpus, k=5):
         """Indices des k éléments du corpus les plus proches de la requête (similarité cosinus décroissante)."""
         # TODO 3
-        raise NotImplementedError("À compléter")
+        val= similarite_cosinus(emb_requete[None,:], emb_corpus)[0]
+        return np.argsort(-val)[:k]
+
     return (rechercher,)
 
 
@@ -564,7 +574,8 @@ def _(np):
     def precision_a_k(indices, pertinents, k):
         """Proportion d'images pertinentes parmi les k premiers résultats."""
         # TODO 4
-        raise NotImplementedError("À compléter")
+        return float(np.mean(pertinents[np.asarray(indices)[:k]]))
+
     return (precision_a_k,)
 
 
@@ -664,7 +675,7 @@ def _(mo):
     Laquelle retrouve le *contenu* (ce que font les personnes, ce qu'elles portent) ? Comparez la précision
     des différentes requêtes : lesquelles réussissent, lesquelles échouent, et comment l'expliquez-vous ?
 
-    ...
+    La baseline classique s'appuie sur les couleurs pour voir si deux images se ressemblent, alors que CLIP compare le contenu. "a person wearing a high-visibility" et "vest a person wearing a safety helmet" fonctionnent bien car ce sont des éléments qui prennent une assez grosse place sur l'image et qui ont une couleur souvent qui déteint avec le reste de l'image, donc plus simple à détecter. Au contraire, "a person without a helmet" fonctionne mal car clip gère mal la négation.
     """)
     return
 
@@ -706,7 +717,8 @@ def _(mo):
 def bruiter(x0, t, alphas_cumules, bruit):
     """Saute directement à l'étape t du bruitage : x_t = racine(ac) x0 + racine(1 - ac) bruit."""
     # TODO 5
-    raise NotImplementedError("À compléter")
+    alpc= alphas_cumules[t].reshape(-1, *[1] * (x0.dim() - 1))
+    return alpc.sqrt()*x0 + (1- alpc).sqrt()*bruit
 
 
 @app.cell(hide_code=True)
@@ -842,7 +854,10 @@ def _(mo):
 def etape_debruitage(x_t, t, bruit_predit, betas, alphas, alphas_cumules, z):
     """Calcule x_(t-1) à partir de x_t et du bruit prédit. z : bruit frais, ignoré quand t == 0."""
     # TODO 6
-    raise NotImplementedError("À compléter")
+    moyenne=(1/(alphas[t].sqrt()))*(x_t - betas[t]*bruit_predit/(1- alphas_cumules[t]).sqrt())
+    if t==0:
+        return moyenne
+    return moyenne + betas[t].sqrt() *z
 
 
 @app.cell(hide_code=True)
@@ -897,8 +912,7 @@ def _(mo):
     **Votre réponse :** les points générés sont-ils des copies des points d'entraînement, ou de nouveaux points
     qui suivent la même forme ? Que se passe-t-il si vous supprimez le bruit frais $z$ dans votre TODO 6
     (essayez, puis remettez-le) ?
-
-    ...
+    Les points générés sont nouveaux et suivent la même forme. Si on supprime le bruit, on ne retrouve plus du tout la forme voulue.
     """)
     return
 
@@ -979,7 +993,7 @@ def _(mo):
     **Votre réponse :** comparez $g = 0$, $g = 2$ et $g = 5$ pour la même classe. Que gagne-t-on et que
     perd-on quand $g$ augmente ? Les 12 images sont-elles identiques ? D'où vient leur diversité ?
 
-    ...
+    Sur la classe basket, pour g=0, les images générées ne respectent pas la classe donnée, et à g=5, toutes les images se ressemblent. En revanche, la génération g=2 est plutôt ok, les images représentent bien des baskets mais sont diversifiées. Les images sont pas identiques, parce qu'on regénère plusieurs fois à partir de 0.
     """)
     return
 
@@ -1016,13 +1030,13 @@ def _(mo):
     | Rubrique | Votre réponse |
     |---|---|
     | Problème métier | Retrouver dans une banque d'images de chantier les situations décrites par un responsable sécurité |
-    | Baseline classique et son score | ... |
-    | Modèle retenu et pourquoi | ... |
-    | Métrique principale et score obtenu | ... |
-    | Coût (annotation, entraînement, inférence, matériel) | ... |
-    | Principaux cas d'échec | ... |
-    | Le foundation model est-il justifié ici ? | ... |
-    | Déployable en l'état ? Sinon, que manque-t-il ? | ... |
+    | Baseline classique et son score | histogramme de couleur, environ 75% pour 20 exemples |
+    | Modèle retenu et pourquoi | CLIP car on peut comparer avec le contenu, pas uniquement les images |
+    | Métrique principale et score obtenu | requête	précision à 10 : a person wearing a safety helmet 1.0, a person without a helmet	0.2, a person wearing a high-visibility vest 1.0, a person wearing safety goggles 0.7, a person wearing work gloves 0.8 |
+    | Coût (annotation, entraînement, inférence, matériel) | Aucune annotation, aucun entraînement. CLIP pèse 600 Mo, pas besoin de GPU |
+    | Principaux cas d'échec | La négation et les petits objets peu distingables |
+    | Le foundation model est-il justifié ici ? | Oui, car la baseline ne comprend pas le texte |
+    | Déployable en l'état ? Sinon, que manque-t-il ? | Non, car on a testé uniquement sur 5 classes et 500 images |
     """)
     return
 
@@ -1045,7 +1059,7 @@ def _(mo):
     et ce qui ne se compare pas. Dans quel cas partiriez-vous d'un foundation model, dans quel cas d'un modèle
     spécialisé ?
 
-    ...
+    YOLO demande 700 images annotées, alors que CLIP 0, YOLO prenait + d'1h sur mon CPU, alors que CLIP j'ai un résultat quasi instantané car il n'y a pas d'entraînement. CLIP atteint une accuracy de 90.5% pour les descriptions précises, contre un mAP@0.5 de 0,668 pour le YOLO fourni, mais les deux méthodes ne résolvent pas le même problème. Je partirais sur un foundation model quand je n'ai pas ou peu d'annotations, quand les classes changent souvent, ou pour un premier prototype rapide. Je partirais d'un modèle spécialisé quand il faut localiser précisément, quand le domaine est loin des photos du web (des textures d'acier par exemple), ou quand la précision doit être élevée et que l'on peut se permettre d'annoter
     """)
     return
 
