@@ -521,7 +521,7 @@ def _(cv2, np):
     def boites_depuis_masque(masque, aire_min):
         """Une boîte [x1, y1, x2, y2] par composante connexe d'au moins aire_min pixels."""
         # TODO 3
-    
+
         n, etiquettes, stats, centres = cv2.connectedComponentsWithStats(masque.astype(np.uint8))
         boites=[]
         for i in range(1,n):
