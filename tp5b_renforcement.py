@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.25.0"
+__generated_with = "0.25.1"
 app = marimo.App(
     width="medium",
     app_title="TD 5b - Apprentissage par renforcement",
@@ -240,7 +240,7 @@ def _(mo):
     **Votre réponse :** à partir de quelle valeur de `k` la règle atteint-elle le score maximal ? Qu'a-t-il fallu
     **savoir** sur le problème pour écrire cette règle ? Gardez votre réponse en tête : elle servira à l'étape 7.
 
-    ...
+    Entre k=0,05 et k=0,65 la règle atteint son score max de 500. Il a fallu comprendre la physique du problème, que l'angle et la vitesse angulaire comptent.
     """)
     return
 
@@ -296,7 +296,10 @@ def _(np):
     def choisir_action(q_valeurs, epsilon, rng):
         """Politique epsilon-gloutonne. Renvoie le numéro (int) de l'action choisie."""
         # TODO 1
-        raise NotImplementedError("À compléter")
+        if rng.random()<epsilon :
+            return int(rng.integers(len(q_valeurs)))
+        return int(np.argmax(q_valeurs))
+
     return (choisir_action,)
 
 
@@ -334,7 +337,12 @@ def _(np):
     def mise_a_jour_q(Q, etat, action, recompense, etat_suivant, termine, alpha, gamma):
         """Applique une étape de Q-learning à la table Q (modifiée sur place)."""
         # TODO 2
-        raise NotImplementedError("À compléter")
+        if termine:
+            cible=recompense
+        else :
+            cible=recompense+gamma*np.max(Q[etat_suivant])
+        Q[etat][action]+=alpha*(cible-Q[etat][action])
+
     return (mise_a_jour_q,)
 
 
@@ -483,12 +491,10 @@ def _(mo):
     mo.md(r"""
     **Votre réponse :**
 
-    1. Sans rien connaître de la physique, la table fait-elle mieux que le hasard ? Mieux que la règle écrite à la main ?
-    2. Les trois essais ne diffèrent que par leurs tirages aléatoires. Que pensez-vous de l'écart entre leurs scores ?
+    1. Sans rien connaître de la physique, la table fait-elle mieux que le hasard ? Mieux que la règle écrite à la main ? Oui la table fait mieux que le hasard (22) et la règle à la main (44), j'obtient 134,127 et 173, et même avec gamma=0,5 j'obtenais 67
+    2. Les trois essais ne diffèrent que par leurs tirages aléatoires. Que pensez-vous de l'écart entre leurs scores ? Entre 127 et 173 l'écart est significatif, donc le hasard influe beaucoup sur le score
     3. Avec ce découpage, la table a 2 304 états. Combien en aurait-elle si l'état comptait 20 nombres découpés
-       chacun en 8 intervalles ? Et si l'état était une image ? Concluez sur la limite de l'approche.
-
-    ...
+       chacun en 8 intervalles ? Et si l'état était une image ? Concluez sur la limite de l'approche. Avec 20 nombres découpés en 8 intervalles on aurait 8^20 états, ce qui serait impossible à remplir. Et avec une image ça serait encore pire car chaque pixel serait une dimension de l'état. Il faudrait généraliser avec un réseau de neurones
     """)
     return
 
@@ -561,7 +567,7 @@ def _(mo):
 def cibles_dqn(recompenses, q_suivants, termines, gamma):
     """Cibles de régression de DQN, une par transition, sans gradient."""
     # TODO 3
-    raise NotImplementedError("À compléter")
+    return (recompenses+gamma*(1-termines)*q_suivants.max(dim=1).values).detach()
 
 
 @app.cell(hide_code=True)
@@ -704,14 +710,12 @@ def _(mo):
     **Votre réponse :**
 
     1. Les courbes montent-elles régulièrement, comme la courbe d'un entraînement supervisé ? Décrivez ce que vous
-       voyez, essai par essai.
+       voyez, essai par essai. Non, pas vraiment, sur l'essai 1 la progression est très inégale, sur le 2 on a un pic à la fin mais le reste est stable, le 3 monte progressivement mais retombe vers 250 à la dernière évaluation
     2. Lisez sur les courbes le score qu'aurait eu chaque essai si on l'avait arrêté à 20 000 pas, puis à
        25 000 pas. Pourquoi conserve-t-on le meilleur réseau évalué plutôt que le dernier ? Et pourquoi le
-       tableau mesure-t-il les scores sur d'autres épisodes que ceux qui ont servi à choisir ce réseau ?
+       tableau mesure-t-il les scores sur d'autres épisodes que ceux qui ont servi à choisir ce réseau ? à 20000 pas, on aurait eu des valeurs entre 150 et 250, et à 25000 environ 150 pour l'essai 2, 400 pour le 3 et 500 pour le premier. On garde le meilleur réseau et pas le dernier car le réseau peut "oublier" ce qu'il savait d'une évaluation à une autre, comme l'essai 1 entre 25000 et 27500 pas.
     3. Si vous n'aviez lancé qu'un seul essai, qu'auriez-vous conclu ? Que faut-il exiger d'un résultat publié
-       en apprentissage par renforcement ?
-
-    ...
+       en apprentissage par renforcement ? Avec uniquement 1 essai, j'aurais probablement conclu que l'apprentissage par renforcement fonctionne mal, par exemple l'essai 2 stagne autour de 150 pendant quasiment tout l'entraînement, mais chaque essai montre qu'il y a une grande place au hasard. Donc il faut faire plusieurs essais dans un apprentissage par renforcement
     """)
     return
 
@@ -869,13 +873,11 @@ def _(mo):
     **Votre réponse :**
 
     1. Classez les méthodes selon trois critères : score final, régularité d'un essai à l'autre, nombre
-       d'interactions nécessaires.
+       d'interactions nécessaires. Les méthodes avec le meilleur score final sont PPO, règle avec anticipation puis DQN. Mais on voit que le PPO est beaucoup stable/régulier d'un essai à l'autre que le DQN. L'anticipation ne demande aucune interactions, alors que PPO et DQN 30 000. Donc je dirai : 1. anticipation, 2. PPO, 3. DQN
     2. Regardez les deux animations : les agents tiennent-ils le mât de la même façon ? Le chariot reste-t-il au
-       centre du rail ? La récompense demandait-elle qu'il y reste ?
+       centre du rail ? La récompense demandait-elle qu'il y reste ? En DQN le mât bouge et le chariot dérive vers la droite, alors qu'en PPO ils restent stable. La récompense ne demande pas exactement de rester au centre, en revanche elle demande de ne pas sortir du rail et de garder le mât debout. Donc DQN est plus fragile
     3. Une des lignes du tableau n'a demandé aucune interaction et aucun entraînement. Pourquoi ne s'en
-       contente-t-on pas toujours ?
-
-    ...
+       contente-t-on pas toujours ? L'anticipation, et ce n'est pas toujours suffisant parce qu'elle demande de comprendre la physique du système, sur des problèmes trop complexes ce n'est pas suffisant
     """)
     return
 
@@ -968,7 +970,7 @@ def _(mo):
     (indice : que sait la règle d'une ligne ?). Quel risque prend-on quand on modifie la récompense pour
     guider l'agent ?
 
-    ...
+    On pourrait donner un bonus de récompense quand la voiture va vite pour récompenser l'élan. Le risque ça serait que l'agent se concentre trop sur ce bonus et finisse par descendre sans jamais remonter
     """)
     return
 
@@ -987,13 +989,13 @@ def _(mo):
     | Rubrique | Votre réponse |
     |---|---|
     | Problème | Maintenir un système en équilibre par une suite de décisions |
-    | Baselines sans apprentissage et leurs scores | ... |
-    | Baseline classique (table) et son score | ... |
-    | Méthode profonde retenue et pourquoi | ... |
-    | Régularité d'un essai à l'autre | ... |
-    | Le deep learning est-il justifié sur CartPole ? | ... |
-    | Dans quelle situation le serait-il clairement ? | ... |
-    | Trois questions à poser avant de proposer du renforcement à un client | ... |
+    | Baselines sans apprentissage et leurs scores | Hasard 22, règle pousser du côté où le mat penche 44 et anticipation 500 |
+    | Baseline classique (table) et son score | Q learning tabulaire 145 en moyenne |
+    | Méthode profonde retenue et pourquoi | PPO car score de 500 en 3 essais et le plus régulier |
+    | Régularité d'un essai à l'autre | PPO très stable, DQN très instable |
+    | Le deep learning est-il justifié sur CartPole ? | Non, l'anticipation suffit parce qu'on connaît la physique du problème |
+    | Dans quelle situation le serait-il clairement ? | quand on ne sait pas écrire le problème |
+    | Trois questions à poser avant de proposer du renforcement à un client | A-t-on un simulateur pour faire les essais ? Sait-on écrire une récompense qui correspond vraiment à l'objectif ? Une règle simple ne suffit-elle pas déjà ? |
 
     ### Bilan de la journée
 

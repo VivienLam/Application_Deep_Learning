@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.25.0"
+__generated_with = "0.25.1"
 app = marimo.App(
     width="medium",
     app_title="TD 5a - Graphes et recommandation",
@@ -228,7 +228,7 @@ def _(mo):
     **Votre réponse :** laquelle des deux informations est la plus utile ici, le contenu ou les liens ?
     Reliez-le au pourcentage de citations entre articles du même thème affiché plus haut.
 
-    ...
+    Le liens sont plus utiles, l'accuracy de test est de 72,9% contre 59,2% pour le contenu. Comme 81% des citations relient deux articles du même thème c'est cohérent, si on connaît le thème des voisins on a de grandes chances de deviner le bon.
     """)
     return
 
@@ -262,7 +262,10 @@ def _(torch):
     def normaliser_adjacence(A):
         """A : (N, N) à valeurs 0/1. Renvoie D^(-1/2) (A + I) D^(-1/2), sans modifier A."""
         # TODO 1
-        raise NotImplementedError("À compléter")
+        Abarre= A + torch.eye(A.shape[0], dtype=A.dtype)
+        d=Abarre.sum(dim=1)
+        return Abarre /(d.sqrt()[:, None] * d.sqrt()[None, :])
+
     return (normaliser_adjacence,)
 
 
@@ -294,7 +297,8 @@ def _(nn):
         def forward(self, x, A_norm):  # x : (N, entree), A_norm : (N, N)
             """Chaque nœud transforme ses caractéristiques, puis agrège celles de ses voisins."""
             # TODO 2
-            raise NotImplementedError("À compléter")
+            return A_norm @self.lineaire(x)
+
     return (CoucheGCN,)
 
 
@@ -474,9 +478,9 @@ def _(mo):
     mo.md(r"""
     **Votre réponse :**
 
-    1. ...
-    2. ...
-    3. ...
+    1. On obtient une meilleure accuracy en combinant les deux, car les deux informations se complètent
+    2. Non pas vraiment, son accuracy est très similaire sans attention. L'attention serait utile si les liens transmettaient moins d'information
+    3. Le GCN à deux couches est le plus performant, au-delà le score s'effondre. À force de faire des moyennes sur les voisins, toutes les représentations finissent par se ressembler, et un réseau profond sans connexions résiduelles s'entraîne mal
     """)
     return
 
@@ -517,7 +521,12 @@ def _(np):
     def recommander(embeddings, noeud, k, deja_lies):
         """Indices des k nœuds les plus similaires à `noeud`, hors lui-même et hors `deja_lies`."""
         # TODO 3
-        raise NotImplementedError("À compléter")
+        _norm = embeddings / (np.linalg.norm(embeddings, axis=1, keepdims=True) + 1e-12)
+        sims= _norm @ _norm[noeud]
+        sims[noeud] = -np.inf
+        sims[list(deja_lies)]=-np.inf
+        return np.argsort(-sims)[:k]
+
     return (recommander,)
 
 
@@ -585,14 +594,12 @@ def _(mo):
     mo.md(r"""
     **Votre réponse :**
 
-    1. Votre pronostic était-il le bon ? Quel embedding gagne, et a-t-il demandé un entraînement ?
+    1. Votre pronostic était-il le bon ? Quel embedding gagne, et a-t-il demandé un entraînement ? Je pensais que le GCN serait le plus performant, mais ce sont les mots propagés deux fois qui sont le plus performant, et ils ne demandent pas d'apprentissage
     2. Le GCN est le meilleur modèle pour classer les thèmes. Pourquoi sa couche cachée est-elle si mal placée
        ici ? Indice : de quelle information a-t-on besoin pour distinguer 7 thèmes, et de quelle information
-       pour distinguer deux articles du même thème ?
+       pour distinguer deux articles du même thème ? Elle garde donc l'information « de quel thème est cet article » et jette le reste. Or, pour retrouver une citation précise, il faut distinguer deux articles du même thème (mots spécifiques, voisins en commun), et c'est justement ce que l'entraînement a écrasé. Dans cet espace, tous les articles d'un même thème se ressemblent.
     3. Transposez à un site de commerce en ligne : que seraient les nœuds, les arêtes, les caractéristiques, et
-       qu'est-ce qu'une « citation cachée » ?
-
-    ...
+       qu'est-ce qu'une « citation cachée » ? Les noeuds seraient les clients et les produits, les arêtes les achats ou ajouts au panier, les caractérisques le prix, le nom etc. Une citation cachée ça serait de par exemple retirer les produits achetés d'un profil pour voir si le site les auraient recommandé
     """)
     return
 
@@ -624,11 +631,11 @@ def _(mo):
     mo.md(r"""
     | Rubrique | Classer des articles avec 140 étiquettes | Recommander des citations |
     |---|---|---|
-    | Baselines classiques et leurs scores | ... | ... |
-    | Méthode retenue et pourquoi | ... | ... |
-    | Score obtenu | ... | ... |
-    | Le deep learning est-il justifié ? | ... | ... |
-    | Limite principale pour un graphe industriel (millions de nœuds, nouveaux nœuds chaque jour) | ... | ... |
+    | Baselines classiques et leurs scores | Régression logistique 59,2 %, propagation d'étiquettes 72,9 % |  Mots seuls 25,2 %, lignes d'adjacence 39,6 %|
+    | Méthode retenue et pourquoi |  GCN à 2 couches | mots propagés deux fois |
+    | Score obtenu |  81,7 % | 52,4 % |
+    | Le deep learning est-il justifié ? | Oui : +9 points sur la meilleure baseline pour 7 s d'entraînement | Non, le gcn fait moins bien que les mots propagés deux fois |
+    | Limite principale pour un graphe industriel (millions de nœuds, nouveaux nœuds chaque jour) | Le graphe entier ne tient pas en mémoire, et chaque nouveau nœud oblige à réentraîner | Comparer un nœud à des millions d'autres est trop lent |
 
     ### Pour aller plus loin (si vous avez terminé)
 
