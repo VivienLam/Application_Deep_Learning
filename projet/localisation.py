@@ -135,3 +135,28 @@ print(f"YOLOv8n, 20 époques, 320 px, seuil de confiance {_seuil:.2f} : {_pr(_c_
 print(f"Coût sur le test : baseline {_cout(_c_baseline)}, YOLO {_cout(_c_yolo)}")
 for c, ap in zip(_r.box.ap_class_index, _r.box.ap50):
     print(tp.NEU_CLASSES[c], round(float(ap), 3))
+
+# Le rappel type par type au seuil retenu (le type est celui de l'image, donné par le nom du fichier)
+_pred_baseline, _pred_yolo = _baseline(_images_neu, *_reglage), _garder(_brutes_test, _seuil)
+print("\nType | rappel baseline | rappel YOLO | fausses boîtes YOLO par image")
+for _t in tp.NEU_CLASSES:
+    _i = [k for k, chemin in enumerate(_images_neu) if Path(chemin).stem.startswith(_t)]
+    _b = _compter([_images_neu[k] for k in _i], [_pred_baseline[k] for k in _i])
+    _y = _compter([_images_neu[k] for k in _i], [_pred_yolo[k] for k in _i])
+    print(f"{_t:<15} | {_b[0] / (_b[0] + _b[2]):.0%} | {_y[0] / (_y[0] + _y[2]):.0%} | {_y[1] / len(_i):.1f}")
+print(f"Toutes : {_c_yolo[1] / len(_images_neu):.1f} fausses boîtes par image, {_c_yolo[2]} défauts oubliés sur {_c_yolo[0] + _c_yolo[2]}")
+
+# Une image de test par type, tirée au hasard : défauts annotés en vert, boîtes de YOLO en rouge
+import matplotlib.pyplot as plt
+_rng = np.random.default_rng(0)
+_fig, _axes = plt.subplots(2, 3, figsize=(8, 5.6))
+for _ax, _t in zip(_axes.ravel(), tp.NEU_CLASSES):
+    _k = int(_rng.choice([k for k, chemin in enumerate(_images_neu) if Path(chemin).stem.startswith(_t)]))
+    _ax.imshow(tp.lire_image_rgb(_images_neu[_k]))
+    for _boites, _couleur in ((list(tp.lire_annotations(_images_neu[_k])[0]), "lime"), ([b for b, _ in _pred_yolo[_k]], "red")):
+        for x1, y1, x2, y2 in _boites:
+            _ax.add_patch(plt.Rectangle((x1, y1), x2 - x1, y2 - y1, fill=False, edgecolor=_couleur, linewidth=1.5))
+    _ax.set_title(_t, fontsize=10)
+    _ax.axis("off")
+_fig.tight_layout()
+_fig.savefig(tp.SORTIES / "brique2_exemples.png", dpi=150)

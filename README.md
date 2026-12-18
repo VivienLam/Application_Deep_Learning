@@ -38,7 +38,7 @@ Depuis la racine du dépôt :
 uv run python projet/pipeline.py
 ```
 
-Durée mesurée : **1,9 min** sur un portable sans GPU (CPU Intel Core Ultra 7 255HX). Les modèles longs à
+Durée mesurée : **2,8 min** sur un portable sans GPU (CPU Intel Core Ultra 7 255HX). Les modèles longs à
 entraîner sont sauvegardés dans `projet/poids/` et sont rechargés au lieu d'être réentraînés. Pour refaire un
 entraînement, il suffit de supprimer le fichier de poids correspondant (l'entraînement YOLO prend alors
 environ 15 min sur CPU).

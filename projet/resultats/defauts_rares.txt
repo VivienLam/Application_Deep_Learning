@@ -51,3 +51,8 @@ rolled-in_scale       1.00      1.00      1.00       100
       macro avg       0.99      0.99      0.99       600
    weighted avg       0.99      0.99      0.99       600
 
+
+deep - coût avec un seuil de doute (erreur non vue = 10, vérification = 1) :
+  complet                      seuil 0.6 (validation) | test sans seuil : 3 erreurs, coût 30 | test avec seuil : 4 images à l'opérateur, 1 erreurs non vues dont 0 sur pitted_surface, coût 14
+  rare                         seuil 0.8 (validation) | test sans seuil : 8 erreurs, coût 80 | test avec seuil : 15 images à l'opérateur, 1 erreurs non vues dont 1 sur pitted_surface, coût 25
+  rare + poids                 seuil 0.7 (validation) | test sans seuil : 6 erreurs, coût 60 | test avec seuil : 8 images à l'opérateur, 2 erreurs non vues dont 1 sur pitted_surface, coût 28

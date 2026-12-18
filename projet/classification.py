@@ -1,4 +1,3 @@
-
 __generated_with = "0.25.1"
 
 # %%
@@ -242,7 +241,8 @@ _ax.plot(_tailles, _acc_deep, marker="o", label="EfficientNet-B0 (feature extrac
 _ax.set_xlabel("images d'entraînement par type")
 _ax.set_ylabel("accuracy de validation")
 _ax.legend()
-_fig.savefig(tp.SORTIES / "brique1_courbe_nb_images.png")
+_fig.tight_layout()
+_fig.savefig(tp.SORTIES / "brique1_courbe_nb_images.png", dpi=150)
 
 _pred_va = clf_retenu.predict(_e_va) 
 _matrice, _fig_conf = tp.matrice_confusion(y_val, _pred_va, noms)

@@ -1,29 +1,49 @@
 anomalies dans les 400 premières secondes : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 296, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+   ACP, 10% de la variance : 1 composantes
+   ACP, 20% de la variance : 3 composantes
+   ACP, 30% de la variance : 8 composantes
+   ACP, 50% de la variance : 38 composantes
+   ACP, 70% de la variance : 83 composantes
+   ACP, 80% de la variance : 112 composantes
+   ACP, 90% de la variance : 150 composantes
+   ACP, 95% de la variance : 179 composantes
+   ACP, 99% de la variance : 223 composantes
+ACP (classique) | coût de validation selon le réglage : {(0.1,): 150, (0.2,): 45, (0.3,): 195, (0.5,): 225, (0.7,): 245, (0.8,): 260, (0.9,): 340, (0.95,): 385, (0.99,): 475}
+   réglage retenu : (0.2,)
+Isolation Forest (classique) | coût de validation selon le réglage : {(200, 256): 195, (200, 1024): 170, (500, 256): 150, (500, 1024): 160}
+   réglage retenu : (500, 256)
+Autoencodeur | coût de validation avec 5 graines différentes : [125, 85, 200, 165, 45]
+ACP (classique) | validation : {'précision moyenne (AP)': 0.946, 'meilleur F1': 0.854}
+Isolation Forest (classique) | validation : {'précision moyenne (AP)': 0.855, 'meilleur F1': 0.806}
 Autoencodeur (deep learning) | validation : {'précision moyenne (AP)': 0.851, 'meilleur F1': 0.801}
-PCA (classique) | validation : {'précision moyenne (AP)': 0.697, 'meilleur F1': 0.721}
-Isolation Forest (classique) | validation : {'précision moyenne (AP)': 0.812, 'meilleur F1': 0.802}
+Repères sur le test : toujours alerter = coût 475 | ne jamais alerter = coût 1700
+ACP (classique) : centile 59, coût validation 45
+    test : 16/17 anomalies vues, 40 minutes de fausse alerte, coût 300 | AP 0.89, précision 78%, rappel 85% (par fenêtre)
+    temps normal en alarme : 11% avant l'anomalie, 57% après | alarme déjà active au début de l'anomalie : 10 fois | délai médian sinon : 36 s
+Isolation Forest (classique) : centile 59, coût validation 150
+    test : 15/17 anomalies vues, 52 minutes de fausse alerte, coût 460 | AP 0.856, précision 76%, rappel 81% (par fenêtre)
+    temps normal en alarme : 7% avant l'anomalie, 69% après | alarme déjà active au début de l'anomalie : 6 fois | délai médian sinon : 36 s
 Autoencodeur (deep learning) : centile 52, coût validation 125
-    test : 16/17 anomalies vues, 40 fausses alertes, délai médian 0 s, coût 300 | AP 0.857, précision 75%, rappel 79% (par fenêtre)
-PCA (classique) : centile 77, coût validation 340
-    test : 17/17 anomalies vues, 118 fausses alertes, délai médian 0 s, coût 590 | AP 0.818, précision 66%, rappel 82% (par fenêtre)
-Isolation Forest (classique) : centile 64, coût validation 195
-    test : 16/17 anomalies vues, 54 fausses alertes, délai médian 14 s, coût 370 | AP 0.855, précision 76%, rappel 77% (par fenêtre)
+    test : 16/17 anomalies vues, 40 minutes de fausse alerte, coût 300 | AP 0.857, précision 75%, rappel 79% (par fenêtre)
+    temps normal en alarme : 10% avant l'anomalie, 67% après | alarme déjà active au début de l'anomalie : 8 fois | délai médian sinon : 34 s
 
-expérience   | Autoencodeur (deep learning) | PCA (classique) | Isolation Forest (classique)
-valve2 n°1   | vue, 4 fausse(s), délai 0 | vue, 10 fausse(s), délai 0 | vue, 4 fausse(s), délai 8
-valve2 n°2   | vue, 0 fausse(s), délai 40 | vue, 8 fausse(s), délai 40 | vue, 8 fausse(s), délai 324
-valve2 n°3   | vue, 3 fausse(s), délai 0 | vue, 7 fausse(s), délai 4 | vue, 2 fausse(s), délai 0
-valve2 n°4   | vue, 0 fausse(s), délai 40 | vue, 1 fausse(s), délai 16 | vue, 2 fausse(s), délai 48
-other n°1    | vue, 0 fausse(s), délai 28 | vue, 2 fausse(s), délai 36 | vue, 0 fausse(s), délai 40
-other n°3    | vue, 2 fausse(s), délai 16 | vue, 10 fausse(s), délai 0 | vue, 6 fausse(s), délai 40
-other n°4    | vue, 0 fausse(s), délai 44 | vue, 13 fausse(s), délai 12 | vue, 0 fausse(s), délai 64
-other n°5    | vue, 4 fausse(s), délai 0 | vue, 9 fausse(s), délai 0 | vue, 4 fausse(s), délai 0
-other n°6    | vue, 4 fausse(s), délai 0 | vue, 7 fausse(s), délai 0 | vue, 4 fausse(s), délai 4
-other n°7    | vue, 3 fausse(s), délai 0 | vue, 6 fausse(s), délai 0 | vue, 4 fausse(s), délai 16
-other n°8    | vue, 5 fausse(s), délai 0 | vue, 6 fausse(s), délai 0 | vue, 4 fausse(s), délai 48
-other n°9    | vue, 4 fausse(s), délai 0 | vue, 11 fausse(s), délai 0 | vue, 4 fausse(s), délai 0
-other n°10   | vue, 3 fausse(s), délai 24 | vue, 8 fausse(s), délai 0 | vue, 3 fausse(s), délai 36
-other n°11   | vue, 4 fausse(s), délai 0 | vue, 8 fausse(s), délai 0 | vue, 4 fausse(s), délai 0
-other n°12   | vue, 3 fausse(s), délai 52 | vue, 6 fausse(s), délai 12 | vue, 4 fausse(s), délai 0
-other n°13   | MANQUÉE, 0 fausse(s), délai — | vue, 2 fausse(s), délai 0 | MANQUÉE, 0 fausse(s), délai —
-other n°14   | vue, 1 fausse(s), délai 0 | vue, 4 fausse(s), délai 0 | vue, 1 fausse(s), délai 12
+expérience   | ACP (classique) | Isolation Forest (classique) | Autoencodeur (deep learning)
+valve2 n°1   | vue, 1 min de fausse alerte, délai 0 | vue, 5 min de fausse alerte, délai 4 | vue, 4 min de fausse alerte, délai 0
+valve2 n°2   | vue, 0 min de fausse alerte, délai 32 | MANQUÉE, 5 min de fausse alerte, délai — | vue, 0 min de fausse alerte, délai 40
+valve2 n°3   | vue, 0 min de fausse alerte, délai 40 | vue, 2 min de fausse alerte, délai 12 | vue, 3 min de fausse alerte, délai 0
+valve2 n°4   | vue, 0 min de fausse alerte, délai 36 | vue, 2 min de fausse alerte, délai 40 | vue, 0 min de fausse alerte, délai 40
+other n°1    | vue, 0 min de fausse alerte, délai 36 | vue, 0 min de fausse alerte, délai 40 | vue, 0 min de fausse alerte, délai 28
+other n°3    | vue, 2 min de fausse alerte, délai 0 | vue, 4 min de fausse alerte, délai 16 | vue, 2 min de fausse alerte, délai 16
+other n°4    | vue, 3 min de fausse alerte, délai 0 | vue, 1 min de fausse alerte, délai 56 | vue, 0 min de fausse alerte, délai 44
+other n°5    | vue, 4 min de fausse alerte, délai 0 | vue, 4 min de fausse alerte, délai 0 | vue, 4 min de fausse alerte, délai 0
+other n°6    | vue, 5 min de fausse alerte, délai 0 | vue, 3 min de fausse alerte, délai 4 | vue, 4 min de fausse alerte, délai 0
+other n°7    | vue, 4 min de fausse alerte, délai 0 | vue, 6 min de fausse alerte, délai 16 | vue, 3 min de fausse alerte, délai 0
+other n°8    | vue, 5 min de fausse alerte, délai 0 | vue, 4 min de fausse alerte, délai 40 | vue, 5 min de fausse alerte, délai 0
+other n°9    | vue, 4 min de fausse alerte, délai 0 | vue, 4 min de fausse alerte, délai 0 | vue, 4 min de fausse alerte, délai 0
+other n°10   | vue, 3 min de fausse alerte, délai 24 | vue, 3 min de fausse alerte, délai 36 | vue, 3 min de fausse alerte, délai 24
+other n°11   | vue, 4 min de fausse alerte, délai 0 | vue, 4 min de fausse alerte, délai 0 | vue, 4 min de fausse alerte, délai 0
+other n°12   | vue, 3 min de fausse alerte, délai 36 | vue, 4 min de fausse alerte, délai 0 | vue, 3 min de fausse alerte, délai 52
+other n°13   | MANQUÉE, 0 min de fausse alerte, délai — | MANQUÉE, 0 min de fausse alerte, délai — | MANQUÉE, 0 min de fausse alerte, délai —
+other n°14   | vue, 2 min de fausse alerte, délai 0 | vue, 1 min de fausse alerte, délai 12 | vue, 1 min de fausse alerte, délai 0
+
+Méthode retenue sur la validation : ACP (classique)

@@ -132,3 +132,24 @@ for _nom in ("baseline", "deep"):
         _r, _a = _mesurer(_clf, _nom, "test", y_test)
         print(f"  {_v:<28} {_r:.0%} | {_a:.1%}")
     print(classification_report(y_test, _clf.predict(_X[_nom]["test"]), target_names=noms))
+
+
+# Les coûts et le seuil de doute, comme dans la brique 1 : une erreur de type qui passe sans contrôle coûte 10,
+# une image envoyée à un opérateur coûte 1. Le seuil est choisi sur la validation, puis appliqué tel quel au test.
+COUT_ERREUR, COUT_VERIF = 10, 1
+
+def _bilan_cout(clf, partie, y, seuil):
+    """Images envoyées à l'opérateur, erreurs non vues (dont celles sur le type rare) et coût total."""
+    proba, y = clf.predict_proba(_X["deep"][partie]), np.asarray(y)
+    envoyees = proba.max(axis=1) < seuil
+    erreurs = (proba.argmax(axis=1) != y) & ~envoyees
+    return int(envoyees.sum()), int(erreurs.sum()), int((erreurs & (y == RARE)).sum()), int(COUT_ERREUR * erreurs.sum() + COUT_VERIF * envoyees.sum())
+
+print("\ndeep - coût avec un seuil de doute (erreur non vue = 10, vérification = 1) :")
+for _v in ("complet", "rare", _retenue["deep"]):
+    _clf = _entrainer("deep", _v)
+    _seuils = [0.0, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95]
+    _s = min(_seuils, key=lambda s: _bilan_cout(_clf, "val", y_val, s)[3])
+    _sans, _avec = _bilan_cout(_clf, "test", y_test, 0.0), _bilan_cout(_clf, "test", y_test, _s)
+    print(f"  {_v:<28} seuil {_s} (validation) | test sans seuil : {_sans[1]} erreurs, coût {_sans[3]} | "
+          f"test avec seuil : {_avec[0]} images à l'opérateur, {_avec[1]} erreurs non vues dont {_avec[2]} sur {noms[RARE]}, coût {_avec[3]}")
