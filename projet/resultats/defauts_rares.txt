@@ -1,0 +1,53 @@
+type rare : pitted_surface | entraînement : 600 images -> 515 après réduction
+
+baseline - validation (rappel pitted_surface | accuracy) :
+  complet                      75% | 87.5%
+  rare                         0% | 76.7%
+  rare + poids                 45% | 84.2%
+  rare + augmentation          70% | 86.7%
+  rare + augmentation + poids  75% | 87.5%
+  solution retenue : rare + augmentation + poids
+
+deep - validation (rappel pitted_surface | accuracy) :
+  complet                      100% | 99.2%
+  rare                         90% | 97.5%
+  rare + poids                 95% | 98.3%
+  rare + augmentation          95% | 97.5%
+  rare + augmentation + poids  95% | 97.5%
+  solution retenue : rare + poids
+
+baseline - TEST (rappel pitted_surface | accuracy) :
+  complet                      83% | 91.3%
+  rare                         3% | 79.8%
+  rare + augmentation + poids  74% | 89.8%
+                 precision    recall  f1-score   support
+
+        crazing       0.88      1.00      0.93       100
+      inclusion       0.88      0.93      0.90       100
+        patches       0.88      0.81      0.84       100
+ pitted_surface       0.83      0.74      0.78       100
+rolled-in_scale       0.98      1.00      0.99       100
+      scratches       0.94      0.91      0.92       100
+
+       accuracy                           0.90       600
+      macro avg       0.90      0.90      0.90       600
+   weighted avg       0.90      0.90      0.90       600
+
+
+deep - TEST (rappel pitted_surface | accuracy) :
+  complet                      100% | 99.5%
+  rare                         94% | 98.7%
+  rare + poids                 97% | 99.0%
+                 precision    recall  f1-score   support
+
+        crazing       1.00      1.00      1.00       100
+      inclusion       0.96      0.98      0.97       100
+        patches       1.00      1.00      1.00       100
+ pitted_surface       0.99      0.97      0.98       100
+rolled-in_scale       1.00      1.00      1.00       100
+      scratches       0.99      0.99      0.99       100
+
+       accuracy                           0.99       600
+      macro avg       0.99      0.99      0.99       600
+   weighted avg       0.99      0.99      0.99       600
+
